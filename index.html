@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>流体粒子动画</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: #1a1a1a;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            position: relative;
+        }
+        
+        .container {
+            text-align: center;
+        }
+        
+        canvas {
+            background: #000;
+        }
+        
+        .corner-text {
+            position: fixed;
+            font-family: 'Helvetica', Arial, sans-serif;
+            color: rgba(255, 255, 255, 0.7);
+            font-size: 18px;
+            font-weight: 300;
+            letter-spacing: 1px;
+            z-index: 10;
+        }
+        
+        .bottom-left {
+            bottom: 30px;
+            left: 30px;
+        }
+        
+        .bottom-right {
+            bottom: 30px;
+            right: 30px;
+        }
+        
+        .controls-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(0, 0, 0, 0.8);
+            border: 1px solid #333;
+            border-radius: 10px;
+            padding: 20px;
+            color: #fff;
+            font-size: 12px;
+            width: 200px;
+            backdrop-filter: blur(10px);
+            z-index: 1000;
+        }
+        
+        .control-group {
+            margin-bottom: 15px;
+        }
+        
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            color: #61a0e8;
+            font-weight: bold;
+        }
+        
+        .control-group input[type="range"] {
+            width: 100%;
+            margin-bottom: 5px;
+        }
+        
+        .control-group input[type="color"] {
+            width: 100%;
+            height: 30px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+        }
+        
+        .control-group select {
+            width: 100%;
+            padding: 5px;
+            background: #333;
+            color: #fff;
+            border: 1px solid #555;
+            border-radius: 5px;
+        }
+        
+        .value-display {
+            color: #888;
+            font-size: 10px;
+        }
+        
+        .reset-btn {
+            width: 100%;
+            padding: 8px;
+            background: #61a0e8;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            margin-top: 10px;
+        }
+        
+        .reset-btn:hover {
+            background: #4a8bd1;
+        }
+        
+        .toggle-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            background: rgba(97, 160, 232, 0.8);
+            border: none;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            color: white;
+            cursor: pointer;
+            font-size: 18px;
+            z-index: 1001;
+        }
+        
+        h1 {
+            color: #61a0e8;
+            margin-bottom: 20px;
+            font-size: 24px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <canvas id="c"></canvas>
+        
+        <div class="corner-text bottom-left">2025</div>
+        <div class="corner-text bottom-right">Fioretta</div>
+        
+        <button class="toggle-panel" onclick="togglePanel()">⚙️</button>
+        
+        <div class="controls-panel" id="controlsPanel" style="display: none;">
+            <div class="control-group">
+                <label>鼠标影响力</label>
+                <input type="range" id="mouseInfluence" min="1" max="10" value="5" oninput="updateMouseInfluence(this.value)">
+                <div class="value-display" id="mouseInfluenceValue">5</div>
+            </div>
+            
+            <div class="control-group">
+                <label>重力 X 轴</label>
+                <input type="range" id="gravityX" min="-2" max="2" step="0.1" value="0" oninput="updateGravityX(this.value)">
+                <div class="value-display" id="gravityXValue">0</div>
+            </div>
+            
+            <div class="control-group">
+                <label>重力 Y 轴</label>
+                <input type="range" id="gravityY" min="-2" max="2" step="0.1" value="0" oninput="updateGravityY(this.value)">
+                <div class="value-display" id="gravityYValue">0</div>
+            </div>
+            
+            <div class="control-group">
+                <label>鼠标效果</label>
+                <select id="mouseMode" onchange="updateMouseMode(this.value)">
+                    <option value="repel">推开</option>
+                    <option value="attract">吸引</option>
+                </select>
+            </div>
+            
+            <div class="control-group">
+                <label>粒子颜色</label>
+                <input type="color" id="particleColor" value="#61a0e8" onchange="updateParticleColor(this.value)">
+            </div>
+            
+            <div class="control-group">
+                <label>粒子数量</label>
+                <input type="range" id="particleCount" min="50" max="300" step="50" value="150" onchange="updateParticleCount(this.value)">
+                <div class="value-display" id="particleCountValue">150</div>
+            </div>
+            
+            <div class="control-group">
+                <label>粒子大小</label>
+                <input type="range" id="particleSize" min="10" max="50" value="30" oninput="updateParticleSize(this.value)">
+                <div class="value-display" id="particleSizeValue">30</div>
+            </div>
+            
+            <button class="reset-btn" onclick="resetToLove()">重置</button>
+        </div>
+    </div>
+
+    <script>
+/*
+Copyright (c) 2013 dissimulate at codepen
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+*/
+
+/* Settings */
+
+var MOUSE_INFLUENCE = 5,
+    GRAVITY_X     = 0,
+    GRAVITY_Y     = 0,
+    MOUSE_REPEL   = true,
+    GROUPS        = [50,50,50],
+    GROUP_COLOURS = ['rgba(97,160,232', 'rgba(255,107,107', 'rgba(78,205,196'];
+
+window.requestAnimFrame =
+window.requestAnimationFrame       || 
+window.webkitRequestAnimationFrame || 
+window.mozRequestAnimationFrame    || 
+window.oRequestAnimationFrame      || 
+window.msRequestAnimationFrame     ||
+function( callback ){
+    window.setTimeout(callback, 1000 / 60);
+};
+
+var fluid = function() {
+    
+    var ctx, width, height, num_x, num_y, particles, grid, meta_ctx, threshold = 220, play = false, spacing = 45, radius = 30, limit = radius * 0.66, textures, num_particles;
+
+    var mouse = {
+        down: false,
+        x: 0,
+        y: 0
+    };
+
+    var process_image = function() {
+        var imageData = meta_ctx.getImageData(0, 0, width, height),
+            pix = imageData.data;
+
+        for (var i = 0, n = pix.length; i < n; i += 4) {
+            (pix[i + 3] < threshold) && (pix[i + 3] /= 6);
+        }
+
+        ctx.putImageData(imageData, 0, 0);
+    };
+
+    var run = function () {
+
+        //var time = new Date().getTime();
+        meta_ctx.clearRect(0, 0, width, height);
+
+
+        for (var i = 0, l = num_x * num_y; i < l; i++) grid[i].length = 0;
+
+
+        var i = num_particles;
+        while(i--) particles[i].first_process();
+        i = num_particles;
+        while(i--) particles[i].second_process();
+
+      
+
+        process_image();
+
+
+        if(mouse.down) {
+
+            ctx.canvas.style.cursor = 'none';
+
+            ctx.fillStyle = 'rgba(97, 160, 232, 0.05)';
+            ctx.beginPath();
+            ctx.arc(
+                mouse.x,
+                mouse.y,
+                radius * MOUSE_INFLUENCE,
+                0,
+                Math.PI * 2
+                );
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.fillStyle = 'rgba(97, 160, 232, 0.05)';
+            ctx.beginPath();
+            ctx.arc(
+                mouse.x,
+                mouse.y,
+                (radius * MOUSE_INFLUENCE)/3,
+                0,
+                Math.PI * 2
+                );
+            ctx.closePath();
+            ctx.fill();
+        } else ctx.canvas.style.cursor = 'default';
+
+        //console.log(new Date().getTime() - time);
+
+        if(play)
+        requestAnimFrame(run);
+      
+    };
+    
+    var Particle = function (type, x, y) {
+        this.type = type;
+        this.x = x;
+        this.y = y;
+        this.px = x;
+        this.py = y;
+        this.vx = 0;
+        this.vy = 0;
+    };
+    
+    Particle.prototype.first_process = function () {
+        
+        var g = grid[Math.round(this.y / spacing) * num_x + Math.round(this.x / spacing)];
+
+        if (g) g.close[g.length++] = this;
+
+        this.vx = this.x - this.px;
+        this.vy = this.y - this.py;
+
+        if (mouse.down) {
+            var dist_x = this.x - mouse.x;
+            var dist_y = this.y - mouse.y;
+            var dist = Math.sqrt(dist_x * dist_x + dist_y * dist_y);
+            if (dist < radius * MOUSE_INFLUENCE) {
+                var cos = dist_x / dist;
+                var sin = dist_y / dist;
+                this.vx += (MOUSE_REPEL) ? cos : -cos;
+                this.vy += (MOUSE_REPEL) ? sin : -sin;
+            }
+        }
+
+        this.vx += GRAVITY_X;
+        this.vy += GRAVITY_Y;
+        this.px = this.x;
+        this.py = this.y;
+        this.x += this.vx;
+        this.y += this.vy;
+    };
+        
+    Particle.prototype.second_process = function () {
+
+        var force = 0,
+            force_b = 0,
+            cell_x = Math.round(this.x / spacing),
+            cell_y = Math.round(this.y / spacing),
+            close = [];
+
+        for (var x_off = -1; x_off < 2; x_off++) {
+            for (var y_off = -1; y_off < 2; y_off++) {
+                var cell = grid[(cell_y + y_off) * num_x + (cell_x + x_off)];
+                if (cell && cell.length) {
+                    for (var a = 0, l = cell.length; a < l; a++) {
+                        var particle = cell.close[a];
+                        if (particle != this) {
+                            var dfx = particle.x - this.x;
+                            var dfy = particle.y - this.y;
+                            var distance = Math.sqrt(dfx * dfx + dfy * dfy);
+                            if (distance < spacing) {
+                                var m = 1 - (distance / spacing);
+                                force += Math.pow(m, 2);
+                                force_b += Math.pow(m, 3) / 2;
+                                particle.m = m;
+                                particle.dfx = (dfx / distance) * m;
+                                particle.dfy = (dfy / distance) * m;
+                                close.push(particle);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        force = (force - 3) * 0.5;
+
+        for (var i = 0, l = close.length; i < l; i++) {
+
+            var neighbor = close[i];
+
+            var press = force + force_b * neighbor.m;
+            if (this.type != neighbor.type) press *= 0.35;
+
+            var dx = neighbor.dfx * press * 0.5;
+            var dy = neighbor.dfy * press * 0.5;
+
+            neighbor.x += dx;
+            neighbor.y += dy;
+            this.x -= dx;
+            this.y -= dy;
+        }
+
+        if (this.x < limit) this.x = limit;
+        else if (this.x > width - limit) this.x = width - limit;
+
+        if (this.y < limit) this.y = limit;
+        else if (this.y > height - limit) this.y = height - limit;
+
+        this.draw();
+      
+    };
+            
+    Particle.prototype.draw = function () {
+
+        var size = radius * 2;
+
+        meta_ctx.drawImage(
+        textures[this.type],
+        this.x - radius,
+        this.y - radius,
+        size,
+        size);
+    };
+        
+    return {
+    
+        init: function(canvas, w, h) {
+
+            particles = [];
+            grid      = [];
+            close = [];
+            textures  = [];
+        
+            var canvas 	  = document.getElementById(canvas);
+			ctx   	      = canvas.getContext('2d');
+			canvas.height = h || window.innerHeight;
+			canvas.width  = w || window.innerWidth;
+			width         = canvas.width;
+			height        = canvas.height;
+
+            var meta_canvas    = document.createElement("canvas");
+            meta_canvas.width  = width;
+            meta_canvas.height = height;
+            meta_ctx           = meta_canvas.getContext("2d");
+
+            for(var i = 0; i < GROUPS.length; i++) {
+
+                var colour;
+
+                if(GROUP_COLOURS[i]) {
+                    colour = GROUP_COLOURS[i];
+                } else {
+
+                    colour =
+                    'hsla(' + Math.round(Math.random() * 360) + ', 80%, 60%';
+                }
+
+                textures[i] = document.createElement("canvas");
+                textures[i].width  = radius * 2;
+                textures[i].height = radius * 2;
+                var nctx = textures[i].getContext("2d");
+
+                var grad = nctx.createRadialGradient(
+                    radius,
+                    radius,
+                    1,
+                    radius,
+                    radius,
+                    radius
+                    );
+
+                grad.addColorStop(0, colour + ',1)');
+                grad.addColorStop(1, colour + ',0)');
+                nctx.fillStyle = grad;
+                nctx.beginPath();
+                nctx.arc(radius, radius, radius, 0, Math.PI * 2, true);
+                nctx.closePath();
+                nctx.fill();
+            }
+            
+            canvas.onmousedown = function(e) {
+				mouse.down = true;
+				return false;
+			};
+            
+			canvas.onmouseup = function(e) {
+				mouse.down = false;
+				return false;
+			};
+
+			canvas.onmousemove = function(e) {
+    var rect = canvas.getBoundingClientRect();
+  mouse.x = e.clientX - rect.left;
+  mouse.y = e.clientY - rect.top;
+				return false;
+			};
+            
+            num_x = Math.round(width / spacing) + 1;
+            num_y = Math.round(height / spacing) + 1;
+            
+            for (var i = 0; i < num_x * num_y; i++) {
+                grid[i] = {
+                    length: 0,
+                    close: []
+                }
+            }
+            
+            // 定义LOVE字母的点阵 (更紧凑的版本)
+            var lovePattern = [
+                // L
+                [1,1,0,0,0,1,1,1,0,0,1,1,0,0,1,1,1,1],
+                [1,1,0,0,1,1,0,1,1,0,1,1,0,0,1,1,0,0],
+                [1,1,0,0,1,1,0,1,1,0,0,1,1,0,1,1,1,0],
+                [1,1,0,0,1,1,0,1,1,0,0,0,1,0,1,1,0,0],
+                [1,1,1,0,0,1,1,1,0,0,1,1,0,0,1,1,1,1]
+            ];
+
+            var particleIndex = 0;
+            // 计算居中位置
+            var patternWidth = lovePattern[0].length * 20;  // 减小间距
+            var patternHeight = lovePattern.length * 20;
+            var startX = (width - patternWidth) / 2;
+            var startY = (height - patternHeight) / 2;
+
+            // 根据LOVE模式创建粒子
+            for (var row = 0; row < lovePattern.length; row++) {
+                for (var col = 0; col < lovePattern[row].length; col++) {
+                    if (lovePattern[row][col] === 1 && particleIndex < GROUPS.reduce((a, b) => a + b, 0)) {
+                        // 随机选择颜色组，让LOVE字母有混合色彩
+                        var groupIndex = Math.floor(Math.random() * GROUPS.length);
+                        particles.push(
+                            new Particle(
+                                groupIndex,
+                                startX + col * 20 + Math.random() * 8 - 4,  // 减小间距和随机偏移
+                                startY + row * 20 + Math.random() * 8 - 4
+                            )
+                        );
+                        particleIndex++;
+                    }
+                }
+            }
+
+            // 如果还有剩余粒子，在中心附近随机分布
+            var totalParticles = GROUPS.reduce((a, b) => a + b, 0);
+            while (particleIndex < totalParticles) {
+                var groupIndex = Math.floor(Math.random() * GROUPS.length);
+                // 在画布中心区域随机分布剩余粒子
+                var centerX = width / 2;
+                var centerY = height / 2;
+                var maxDistance = 150; // 限制在中心150像素范围内
+                
+                particles.push(
+                    new Particle(
+                        groupIndex,
+                        centerX + (Math.random() - 0.5) * maxDistance * 2,
+                        centerY + (Math.random() - 0.5) * maxDistance * 2
+                    )
+                );
+                particleIndex++;
+            }
+
+            num_particles = particles.length
+
+            play = true;
+            run();
+        },
+
+        stop: function() {
+            play = false;
+        }
+    
+    };
+    
+}();
+
+// A4纸张比例：210mm x 297mm ≈ 1:1.414
+// 使用像素尺寸：794 x 1123 (符合A4比例)
+fluid.init('c', 794, 1123);
+
+// 控制面板功能
+function togglePanel() {
+    const panel = document.getElementById('controlsPanel');
+    panel.style.display = panel.style.display === 'none' ? 'block' : 'none';
+}
+
+function updateMouseInfluence(value) {
+    MOUSE_INFLUENCE = parseFloat(value);
+    document.getElementById('mouseInfluenceValue').textContent = value;
+}
+
+function updateGravityX(value) {
+    GRAVITY_X = parseFloat(value);
+    document.getElementById('gravityXValue').textContent = value;
+}
+
+function updateGravityY(value) {
+    GRAVITY_Y = parseFloat(value);
+    document.getElementById('gravityYValue').textContent = value;
+}
+
+function updateMouseMode(value) {
+    MOUSE_REPEL = (value === 'repel');
+}
+
+function updateParticleColor(color) {
+    // 转换颜色格式
+    const hex = color.replace('#', '');
+    const r = parseInt(hex.substr(0, 2), 16);
+    const g = parseInt(hex.substr(2, 2), 16);
+    const b = parseInt(hex.substr(4, 2), 16);
+    
+    GROUP_COLOURS[0] = `rgba(${r},${g},${b}`;
+    
+    // 重新初始化以应用新颜色
+    fluid.stop();
+    setTimeout(() => fluid.init('c', 800, 600), 100);
+}
+
+function updateParticleCount(value) {
+    const totalParticles = parseInt(value);
+    GROUPS = [totalParticles];
+    document.getElementById('particleCountValue').textContent = value;
+    
+    // 重新初始化
+    fluid.stop();
+    setTimeout(() => fluid.init('c', 794, 1123), 100);
+}
+
+function updateParticleSize(value) {
+    radius = parseInt(value);
+    limit = radius * 0.66;
+    document.getElementById('particleSizeValue').textContent = value;
+    
+    // 重新初始化
+    fluid.stop();
+    setTimeout(() => fluid.init('c', 794, 1123), 100);
+}
+
+function resetToLove() {
+    // 重置所有参数
+    MOUSE_INFLUENCE = 5;
+    GRAVITY_X = 0;
+    GRAVITY_Y = 0;
+    MOUSE_REPEL = true;
+    GROUPS = [50, 50, 50];
+    GROUP_COLOURS = ['rgba(97,160,232', 'rgba(255,107,107', 'rgba(78,205,196'];
+    radius = 30;
+    limit = radius * 0.66;
+    
+    // 更新控制面板显示
+    document.getElementById('mouseInfluence').value = 5;
+    document.getElementById('mouseInfluenceValue').textContent = '5';
+    document.getElementById('gravityX').value = 0;
+    document.getElementById('gravityXValue').textContent = '0';
+    document.getElementById('gravityY').value = 0;
+    document.getElementById('gravityYValue').textContent = '0';
+    document.getElementById('mouseMode').value = 'repel';
+    document.getElementById('particleColor').value = '#61a0e8';
+    document.getElementById('particleCount').value = 150;
+    document.getElementById('particleCountValue').textContent = '150';
+    document.getElementById('particleSize').value = 30;
+    document.getElementById('particleSizeValue').textContent = '30';
+    
+    // 重新初始化
+    fluid.stop();
+    setTimeout(() => fluid.init('c', 800, 600), 100);
+}
+    </script>
+</body>
+</html>
